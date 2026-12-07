@@ -1145,3 +1145,22 @@ Bibliography
    J. H. Van Lenthe, R. Zwaans, H. J. J. Van Dam, and M. F. Guest,
    *J. Comput. Chem.* **27**, 926 (2006).
    https://doi.org/10.1002/jcc.20393
+
+.. [Sokalski:1983:86]
+   "Cumulative atomic multipole representation of the molecular charge distribution and its basis set dependence",
+   W. A. Sokalski and R. A. Poirier,
+   *Chem. Phys. Lett.* **98**, 86 (1983).
+   https://doi.org/10.1016/0009-2614(83)80208-5
+
+.. [Sokalski:1987:526]
+   "Correlated molecular and cumulative atomic multipole moments",
+   W. A. Sokalski and A. Sawaryn,
+   *J. Chem. Phys.* **87**, 526 (1987).
+   https://doi.org/10.1063/1.453600
+
+.. [Blasiak:2015:3259]
+   "Distributed Multipolar Expansion Approach to Calculation of Excitation Energy Transfer Couplings",
+   B. Błasiak, M. Maj, M. Cho, and R. W. Góra,
+   *J. Chem. Theory Comput.* **11**, 3259 (2015).
+   https://doi.org/10.1021/acs.jctc.5b00216
+

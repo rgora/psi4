@@ -1,0 +1,59 @@
+#! Cumulative atomic multipole moments (CAMM) of water up to hexadecapoles, RHF/cc-pVDZ.
+#! Reference values from the CAMM implementation in OEPDev (doi:10.5281/zenodo.4281062).
+
+charges_ref = psi4.Matrix.from_list([ #TEST
+ [-0.3053866209],  #TEST
+ [ 0.1526933105],  #TEST
+ [ 0.1526933105]]) #TEST
+
+dipoles_ref = psi4.Matrix.from_list([ #TEST
+ [ 0.0000000000,  0.0000000000, -0.2272025310],   #TEST
+ [ 0.0000000000,  0.1366728986, -0.1222703229],   #TEST
+ [ 0.0000000000, -0.1366728986, -0.1222703229]])  #TEST
+
+quadrupoles_ref = psi4.Matrix.from_list([ #TEST
+ [-4.3547846356,  0.0000000000,  0.0000000000, -3.9091054556,  0.0000000000, -4.1352939674],  #TEST
+ [-0.4375726766,  0.0000000000,  0.0000000000, -0.2848870400, -0.0512063577, -0.3971554456],  #TEST
+ [-0.4375726766,  0.0000000000,  0.0000000000, -0.2848870400,  0.0512063577, -0.3971554456]]) #TEST
+
+octupoles_ref = psi4.Matrix.from_list([ #TEST
+ [ 0.0000000000,  0.0000000000, -0.1720100357,  0.0000000000,  0.0000000000,
+   0.0000000000,  0.0000000000,  0.2802168788,  0.0000000000, -0.2457851943],  #TEST
+ [ 0.0000000000, -0.0021690864, -0.0293040103,  0.0000000000,  0.0000000000,
+   0.0000000000, -0.4185577008,  0.1527377484, -0.1282963461,  0.0115011942],  #TEST
+ [ 0.0000000000,  0.0021690864, -0.0293040103,  0.0000000000,  0.0000000000,
+   0.0000000000,  0.4185577008,  0.1527377484,  0.1282963461,  0.0115011942]]) #TEST
+
+hexadecapoles_ref = psi4.Matrix.from_list([ #TEST
+ [-11.0903733904,  0.0000000000,  0.0000000000, -3.3332909416,  0.0000000000,
+   -3.5140198563,  0.0000000000,  0.0000000000,  0.0000000000,  0.0000000000,
+   -9.2945290178,  0.0000000000, -3.4494439196,  0.0000000000, -10.1680444952],  #TEST
+ [ -0.8950892923,  0.0000000000,  0.0000000000, -0.1209648324, -0.0693171424,
+   -0.2448426243,  0.0000000000,  0.0000000000,  0.0000000000,  0.0000000000,
+    0.9621169572, -0.5367558460,  0.1538681189, -0.3745838847, -0.4455566530],  #TEST
+ [ -0.8950892923,  0.0000000000,  0.0000000000, -0.1209648324,  0.0693171424,
+   -0.2448426243,  0.0000000000,  0.0000000000,  0.0000000000,  0.0000000000,
+    0.9621169572,  0.5367558460,  0.1538681189,  0.3745838847, -0.4455566530]]) #TEST
+
+molecule h2o {
+0 1
+O   0.000000   0.000000   0.117790
+H   0.000000   0.755453  -0.471161
+H   0.000000  -0.755453  -0.471161
+symmetry c1
+}
+
+set {
+  basis cc-pvdz
+  scf_type pk
+  d_convergence 10
+}
+
+e, wfn = energy('hf', return_wfn=True)
+oeprop(wfn, 'CAMM(4)', title='H2O SCF')
+
+compare_matrices(charges_ref, wfn.array_variable('H2O SCF CAMM CHARGES'), 7, "CAMM charges")                    #TEST
+compare_matrices(dipoles_ref, wfn.array_variable('H2O SCF CAMM DIPOLES'), 7, "CAMM dipoles")                    #TEST
+compare_matrices(quadrupoles_ref, wfn.array_variable('H2O SCF CAMM QUADRUPOLES'), 7, "CAMM quadrupoles")        #TEST
+compare_matrices(octupoles_ref, wfn.array_variable('H2O SCF CAMM OCTUPOLES'), 7, "CAMM octupoles")              #TEST
+compare_matrices(hexadecapoles_ref, wfn.array_variable('H2O SCF CAMM HEXADECAPOLES'), 7, "CAMM hexadecapoles")  #TEST

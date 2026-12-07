@@ -79,7 +79,7 @@ def oeprop_validator(prop_list):
     for prop in prop_list:
         prop = prop.upper()
 
-        if 'MULTIPOLE(' in prop: continue
+        if 'MULTIPOLE(' in prop or 'CAMM(' in prop: continue
 
         if prop not in oeprop_methods:
             alt_method_name = p4util.text.find_approximate_string_matches(prop, oeprop_methods, 2)

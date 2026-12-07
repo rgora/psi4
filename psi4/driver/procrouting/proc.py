@@ -2212,7 +2212,7 @@ def run_dct_property(name, **kwargs):
     oe.set_title("DCT")
     for prop in kwargs.get("properties", []):
         prop = prop.upper()
-        if prop in core.OEProp.valid_methods or "MULTIPOLE(" in prop:
+        if prop in core.OEProp.valid_methods or "MULTIPOLE(" in prop or "CAMM(" in prop:
             oe.add(prop)
     oe.compute()
     dct_wfn.oeprop = oe
@@ -3347,7 +3347,7 @@ def run_scf_property(name, **kwargs):
         prop = prop.upper()
         if prop in response_list_vals:
             linear_response.append(prop)
-        elif (prop in oeprop_list_vals) or ("MULTIPOLE(" in prop):
+        elif (prop in oeprop_list_vals) or ("MULTIPOLE(" in prop) or ("CAMM(" in prop):
             oe_properties.append(prop)
         else:
             unknown_property.append(prop)
@@ -3693,7 +3693,7 @@ def run_detci_property(name, **kwargs):
     ci_trans = []
     properties = kwargs.pop('properties')
     for prop in properties:
-        if prop.upper() in valid_transition:
+        if prop.upper() in valid_transition or prop.upper().startswith('TRANSITION_CAMM('):
             ci_trans.append(prop)
         else:
             ci_prop.append(prop)

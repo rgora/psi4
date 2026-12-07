@@ -84,6 +84,11 @@ summarized in the table below.
    +------------------------------------+-----------------------+-----------------------------------------------------------------------------------+
    | Hirshfeld volume ratios            | MBIS_VOLUME_RATIOS    | Generate the AIM to free atom volume ratios                                       |
    +------------------------------------+-----------------------+-----------------------------------------------------------------------------------+
+   | Cumulative atomic multipoles       | CAMM(N)               | Atomic charges, dipoles, etc. up to order N. See :ref:`sec:oeprop_camm`           |
+   +------------------------------------+-----------------------+-----------------------------------------------------------------------------------+
+   | Transition cumulative atomic       | TRANSITION_CAMM(N)    | As CAMM(N), for a transition density. See :ref:`sec:oeprop_camm`                 |
+   | multipoles                         |                       |                                                                                   |
+   +------------------------------------+-----------------------+-----------------------------------------------------------------------------------+
 
 There are two ways the computation of one-electron properties can be requested. 
 Firstly, the properties can be evaluated from the last
@@ -201,3 +206,50 @@ controlled with the keywords |globals__mbis_radial_points|, |globals__mbis_spher
 .. note::
    MBIS is not supported for basis sets that use effective core potentials (ECPs).
    Please use all-electron basis sets for MBIS calculations. See `this issue at denspart <https://github.com/theochem/denspart/issues/19>`_
+
+.. _`sec:oeprop_camm`:
+
+Cumulative Atomic Multipole Moments
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The cumulative atomic multipole moments (CAMM) are obtained from the Mulliken
+partitioning of the molecular multipole moments into atomic contributions, in
+which the moments of each atom are evaluated about the position of that atom.
+The atomic charges are therefore equal to the Mulliken charges, and the atomic
+moments of a given order include the corrections arising from the moments of
+lower orders, so that the set of CAMM up to order N reproduces exactly the
+molecular multipole moments of all orders up to N, for any choice of the origin.
+(Associated Papers: [Sokalski:1983:86]_, [Sokalski:1987:526]_)
+
+The moments are calculated analytically from the multipole integrals and the
+one-particle density matrix, and their cost is negligible. Arbitrary order N may
+be requested, e.g.::
+
+  oeprop(wfn, "CAMM(4)", title="H2O SCF")
+
+which sets the array variables "H2O SCF CAMM CHARGES", "H2O SCF CAMM DIPOLES",
+"H2O SCF CAMM QUADRUPOLES", "H2O SCF CAMM OCTUPOLES" and "H2O SCF CAMM HEXADECAPOLES"
+(and "CAMM 32-POLES", "CAMM 64-POLES", etc. for higher orders). Each array
+has one row per atom, and the raw (traced) Cartesian components are stored in the
+same order as for ``MULTIPOLE(N)`` (e.g. XX, XY, XZ, YY, YZ, ZZ). All values are
+in atomic units.
+
+For transition densities, ``TRANSITION_CAMM(N)`` omits the nuclear charges and
+yields the transition CAMM (TrCAMM), which may be used to calculate the Coulombic
+excitation energy transfer couplings from the multipole expansion [Blasiak:2015:3259]_.
+In |PSIfour| the transition densities of the CI module are passed to OEProp
+automatically, e.g.::
+
+  properties('cisd', properties=['TRANSITION_DIPOLE', 'TRANSITION_CAMM(4)'])
+
+and a transition density of any other origin can be supplied in the AO basis
+through :py:func:`psi4.core.OEProp.set_Da_ao`. Since only the symmetric part of a
+density matrix contributes to the multipole moments, the transition density is
+symmetrized before the partitioning.
+
+.. note::
+   As any Mulliken-type partitioning, CAMM depend on the basis set, particularly
+   when diffuse functions are present, although the molecular moments they
+   reproduce do not. The individual atomic moments should therefore be compared
+   only for the same basis set.
+

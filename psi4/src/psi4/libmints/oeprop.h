@@ -228,6 +228,17 @@ class MultipolePropCalc : public Prop {
                                            bool verbose = false);
     /// Compute mo extents
     std::vector<SharedVector> compute_mo_extents(bool print_output = false);
+    /**
+     * Compute cumulative atomic multipole moments (CAMM) up to (and including) l=order.
+     *
+     * The moments are obtained from the Mulliken partitioning of the molecular multipole
+     * integrals, each atomic moment being evaluated about the position of its own atom
+     * (W. A. Sokalski and R. A. Poirier, Chem. Phys. Lett. 98, 86 (1983)).
+     * Returns one (natom x ncart(l)) matrix for each l = 0, ..., order, with the Cartesian
+     * components in the same order as for compute_multipoles. Nuclear charges are omitted
+     * for transition densities, which are symmetrized before the partitioning.
+     */
+    std::vector<SharedMatrix> compute_camm(int order, bool transition = false, bool print_output = false);
 };
 
 /**
@@ -359,6 +370,8 @@ class PSI_API OEProp {
     // Compute routines
     /// Compute arbitrary-order multipoles up to (and including) l=order
     void compute_multipoles(int order, bool transition = false);
+    /// Compute cumulative atomic multipole moments up to (and including) l=order
+    void compute_camm(int order, bool transition = false);
     /// Compute mo extents
     void compute_mo_extents();
     /// Compute Mulliken Charges

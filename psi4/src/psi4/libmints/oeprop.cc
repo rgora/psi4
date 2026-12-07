@@ -813,6 +813,17 @@ void OEProp::compute() {
             compute_multipoles(order);
         }
     }
+    // Cumulative atomic multipole moments, CAMM(n) and TRANSITION_CAMM(n)
+    std::regex camm("^(TRANSITION_)?CAMM\\s*\\((\\d+)\\)$");
+    for (iter = tasks_.begin(); iter != tasks_.end(); ++iter) {
+        std::string str = *iter;
+        if (std::regex_match(str, matches, camm)) {
+            int order;
+            if (!from_string<int>(order, matches[2], std::dec))
+                throw PSIEXCEPTION("Problem determining CAMM order!  Specify, e.g., CAMM(4)");
+            compute_camm(order, matches[1].matched);
+        }
+    }
     // print_header();  // Not by default, happens too often -CDS
     if (tasks_.count("ESP_AT_NUCLEI")) compute_esp_at_nuclei();
     if (tasks_.count("QUADRUPOLE")) compute_multipoles(2, false);
@@ -1408,6 +1419,176 @@ std::vector<SharedVector> MultipolePropCalc::compute_mo_extents(bool print_outpu
 typedef PopulationAnalysisCalc PAC;
 PopulationAnalysisCalc::PopulationAnalysisCalc(std::shared_ptr<Wavefunction> wfn) : Prop(wfn) {
     // No internal state. num_noon is now an argument.
+}
+
+namespace {
+/// Name of the multipole of order l, in the plural form used for the CAMM variables
+std::string camm_order_name(int l) {
+    switch (l) {
+        case 0:
+            return "CHARGES";
+        case 1:
+            return "DIPOLES";
+        case 2:
+            return "QUADRUPOLES";
+        case 3:
+            return "OCTUPOLES";
+        case 4:
+            return "HEXADECAPOLES";
+        default:
+            return std::to_string(1 << l) + "-POLES";
+    }
+}
+/// Labels of the Cartesian components of order l, in the order of MultipoleInt (e.g. XX XY XZ YY YZ ZZ)
+std::vector<std::string> camm_component_labels(int l) {
+    std::vector<std::string> labels;
+    for (int i = l; i >= 0; --i) {
+        for (int j = l - i; j >= 0; --j) {
+            int k = l - i - j;
+            labels.push_back(std::string(i, 'X') + std::string(j, 'Y') + std::string(k, 'Z'));
+        }
+    }
+    return labels;
+}
+}  // namespace
+
+void OEProp::compute_camm(int order, bool transition) {
+    auto camm = mpc_.compute_camm(order, transition, true);
+
+    std::unordered_set<std::string> names;
+    if (names_.empty()) {
+        names = {"{}"};
+    } else {
+        names = names_;
+    }
+
+    for (int l = 0; l <= order; ++l) {
+        /*- Process::environment.arrays["CAMM CHARGES"] -*/
+        /*- Process::environment.arrays["CAMM DIPOLES"] -*/
+        /*- Process::environment.arrays["CAMM QUADRUPOLES"] -*/
+        /*- Process::environment.arrays["CAMM OCTUPOLES"] -*/
+        /*- Process::environment.arrays["CAMM HEXADECAPOLES"] -*/
+        /*- Process::environment.arrays["CAMM 32-POLES"] -*/
+        std::string mtdname = "CAMM " + camm_order_name(l);
+        for (auto name : names) {
+            name.replace(name.find("{}"), sizeof("{}") - 1, mtdname);
+            Process::environment.arrays[name] = camm[l];
+            wfn_->set_array_variable(name, camm[l]);
+        }
+    }
+}
+
+std::vector<SharedMatrix> MultipolePropCalc::compute_camm(int order, bool transition, bool print_output) {
+    if (order < 0) throw PSIEXCEPTION("CAMM: the order of the moments must be non-negative.");
+
+    auto mol = basisset_->molecule();
+    const int natom = mol->natom();
+    const int nbf = basisset_->nbf();
+    const int nshell = basisset_->nshell();
+
+    // Total (alpha + beta) density matrix in the AO basis
+    SharedMatrix Da, Db;
+    if (same_dens_) {
+        Da = wfn_->matrix_subset_helper(Da_so_, Ca_so_, "AO", "D");
+        Db = Da;
+    } else {
+        Da = wfn_->matrix_subset_helper(Da_so_, Ca_so_, "AO", "D alpha");
+        Db = wfn_->matrix_subset_helper(Db_so_, Cb_so_, "AO", "D beta");
+    }
+    auto D = Da->clone();
+    D->add(Db);
+    // Transition densities are in general not symmetric. Only the symmetric part contributes
+    // to the multipole moments, but the Mulliken partitioning of the asymmetric part would not
+    // be unique, hence the density is symmetrized.
+    auto Dt = D->transpose();
+    D->add(Dt);
+    D->scale(0.5);
+    double** Dp = D->pointer();
+
+    std::vector<SharedMatrix> camm;
+    for (int l = 0; l <= order; ++l) {
+        std::string title = "CAMM " + camm_order_name(l) + ": (a.u.)";
+        camm.push_back(std::make_shared<Matrix>(title, natom, (l + 1) * (l + 2) / 2));
+    }
+
+    // Charges: nuclear charges minus Mulliken populations
+    std::shared_ptr<OneBodyAOInt> ovlp(integral_->ao_overlap());
+    auto S = std::make_shared<Matrix>("S", nbf, nbf);
+    ovlp->compute(S);
+    double** Sp = S->pointer();
+    double** qp = camm[0]->pointer();
+    if (!transition) {
+        for (int A = 0; A < natom; ++A) qp[A][0] = mol->Z(A);
+    }
+    for (int mu = 0; mu < nbf; ++mu) {
+        int A = basisset_->function_to_center(mu);
+        qp[A][0] -= C_DDOT(nbf, Dp[mu], 1, Sp[mu], 1);
+    }
+
+    // Higher moments: the electronic multipole integrals are evaluated about the position
+    // of the atom on which the bra function is centered. The nuclear charge does not
+    // contribute to the moments about its own position.
+    if (order > 0) {
+        std::shared_ptr<OneBodyAOInt> mpints(integral_->ao_multipoles(order));
+        for (int A = 0; A < natom; ++A) {
+            mpints->set_origin(mol->xyz(A));
+            for (int P = 0; P < nshell; ++P) {
+                if (basisset_->shell_to_center(P) != A) continue;
+                const int np = basisset_->shell(P).nfunction();
+                const int p0 = basisset_->shell_to_basis_function(P);
+                for (int Q = 0; Q < nshell; ++Q) {
+                    const int nq = basisset_->shell(Q).nfunction();
+                    const int q0 = basisset_->shell_to_basis_function(Q);
+                    mpints->compute_shell(P, Q);
+                    const auto& buffers = mpints->buffers();
+                    int address = 0;
+                    for (int l = 1; l <= order; ++l) {
+                        double** mp = camm[l]->pointer();
+                        const int ncomponents = (l + 1) * (l + 2) / 2;
+                        for (int c = 0; c < ncomponents; ++c, ++address) {
+                            const double* buf = buffers[address];
+                            double sum = 0.0;
+                            for (int p = 0; p < np; ++p) {
+                                for (int q = 0; q < nq; ++q) {
+                                    sum += Dp[p0 + p][q0 + q] * buf[p * nq + q];
+                                }
+                            }
+                            mp[A][c] += sum;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (print_output) {
+        outfile->Printf("\n  %sCumulative Atomic Multipole Moments (CAMM): (a.u.)\n",
+                        transition ? "Transition " : "");
+        outfile->Printf("  Mulliken partitioning, moments about the atomic positions\n");
+        outfile->Printf("  W. A. Sokalski and R. A. Poirier, Chem. Phys. Lett. 98, 86 (1983)\n\n");
+        const int ncol = 6;
+        for (int l = 0; l <= order; ++l) {
+            auto labels = camm_component_labels(l);
+            if (l == 0) labels = {"Charge"};
+            double** mp = camm[l]->pointer();
+            const int ncomponents = labels.size();
+            outfile->Printf("  CAMM %s:\n", camm_order_name(l).c_str());
+            for (int c0 = 0; c0 < ncomponents; c0 += ncol) {
+                int c1 = std::min(ncomponents, c0 + ncol);
+                outfile->Printf("   Center  Symbol");
+                for (int c = c0; c < c1; ++c) outfile->Printf(" %13s", labels[c].c_str());
+                outfile->Printf("\n");
+                for (int A = 0; A < natom; ++A) {
+                    outfile->Printf("  %5d      %-3s ", A + 1, mol->label(A).c_str());
+                    for (int c = c0; c < c1; ++c) outfile->Printf(" %13.8f", mp[A][c]);
+                    outfile->Printf("\n");
+                }
+            }
+            outfile->Printf("\n");
+        }
+    }
+
+    return camm;
 }
 
 PopulationAnalysisCalc::~PopulationAnalysisCalc() {}
