@@ -147,3 +147,48 @@ def test_transition_camm_detci(water):
     xyz = np.asarray(water.geometry())
     assert psi4.compare_values(0.0, camm[0].sum(), 10, "TrCAMM CISD: sum of charges")
     assert psi4.compare_arrays(tdm, _molecular_from_camm(camm, xyz, 1), 8, "TrCAMM CISD: transition dipole")
+
+
+_water_c2v = """
+0 1
+O   0.000000   0.000000   0.117790
+H   0.000000   0.755453  -0.471161
+H   0.000000  -0.755453  -0.471161
+no_com
+no_reorient
+"""
+
+
+def test_camm_c2v():
+    """CAMM calculated in C2v symmetry agree with those calculated in C1 (same frame)."""
+    camm = {}
+    for sym in ("c2v", "c1"):
+        psi4.core.clean()
+        mol = psi4.geometry(_water_c2v + ("symmetry c1\n" if sym == "c1" else ""))
+        psi4.set_options({"basis": "cc-pvdz", "scf_type": "pk", "d_convergence": 10})
+        e, wfn = psi4.energy("hf", molecule=mol, return_wfn=True)
+        assert mol.point_group().symbol() == sym
+        psi4.oeprop(wfn, "MULTIPOLE(4)", "CAMM(4)", title="SCF")
+        camm[sym] = _camm("SCF", 4, wfn.array_variable)
+        xyz = np.asarray(mol.geometry())
+        for l in range(1, 5):
+            ref = np.asarray(wfn.array_variable("SCF " + _mol_names[l])).ravel()
+            assert psi4.compare_arrays(ref, _molecular_from_camm(camm[sym], xyz, l), 8,
+                                       f"CAMM {sym}: molecular {_mol_names[l]}")
+    for l in range(5):
+        assert psi4.compare_arrays(camm["c1"][l], camm["c2v"][l], 8, f"CAMM: C2v vs C1, order {l}")
+
+
+def test_transition_camm_detci_c2v():
+    mol = psi4.geometry(_water_c2v)
+    psi4.set_options({"basis": "6-31g", "scf_type": "pk", "num_roots": 2, "e_convergence": 10, "r_convergence": 6})
+    e, wfn = psi4.properties("cisd", molecule=mol,
+                             properties=["DIPOLE", "TRANSITION_DIPOLE", "TRANSITION_CAMM(2)"], return_wfn=True)
+    assert mol.point_group().symbol() == "c2v"
+
+    prefix = "CI ROOT 0 -> ROOT 1"
+    camm = _camm(prefix, 2, psi4.core.variable)
+    tdm = np.asarray(psi4.core.variable(prefix + " DIPOLE")).ravel()
+    xyz = np.asarray(mol.geometry())
+    assert psi4.compare_values(0.0, camm[0].sum(), 10, "TrCAMM CISD C2v: sum of charges")
+    assert psi4.compare_arrays(tdm, _molecular_from_camm(camm, xyz, 1), 8, "TrCAMM CISD C2v: transition dipole")
